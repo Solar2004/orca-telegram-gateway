@@ -159,11 +159,14 @@ remind = true
 
 ```sh
 orca-tg hook install     # add the hook where remind = true, remove it elsewhere
-orca-tg hook status
+orca-tg hook status      # per bot: remind on/off, hook installed, last run and result
 orca-tg hook uninstall   # remove it from every bot home
 ```
 
-Re-run `orca-tg hook install` after changing `remind`. Other settings and hooks in
+Re-run `orca-tg hook install` after changing `remind`. Each run is logged to
+`~/.local/share/orca-telegram-gateway/hook.log`. Claude Code skips project hooks in a
+folder whose trust was declined (`hasTrustDialogAccepted: false` for the bot home in
+`~/.claude.json`); `hook status` showing "never ran" for an active bot usually means that. Other settings and hooks in
 the bot's `.claude/settings.json` are kept.
 
 ## Commands

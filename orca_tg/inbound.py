@@ -154,7 +154,11 @@ class Processor:
             groups.append((upd["update_id"], [msg] if msg else []))
         for update_id, msgs in groups:
             try:
-                outcomes.append(self.handle(update_id, msgs))
+                out = self.handle(update_id, msgs)
+                outcomes.append(out)
+                if out.action != "dropped":  # dropped ones are logged in handle()
+                    log.info("[%s] update %s: %s%s%s", self.gw.key, update_id, out.action,
+                             f" → {out.bot}" if out.bot else "", f" ({out.detail})" if out.detail else "")
             except Exception:  # one bad update must not kill the gateway
                 log.exception("[%s] failed to handle update %s", self.gw.key, update_id)
                 outcomes.append(Outcome("ignored", detail="error"))

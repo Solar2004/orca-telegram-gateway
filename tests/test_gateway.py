@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 
 from orca_tg import commands, remind
-from orca_tg.config import ConfigError, build_config, slugify
+from orca_tg.config import DATA_DIR as DEFAULT_DATA, ConfigError, build_config, slugify
 from orca_tg.inbound import Processor
 from orca_tg.orca import BotInfo, Item, OrcaError
 from orca_tg.send import parse_reply_ref, resolve_gateway, send, split_text
@@ -484,6 +484,7 @@ class RemindTests(unittest.TestCase):
             t.write_text("\n".join(json.dumps(r) for r in recs) + "\nnot json\n")
             raw = raw_config()
             raw["bots"]["Main delivery"]["remind"] = remind_on
+            raw["data_dir"] = d
             cfg = build_config(raw, environ=ENV)
             stdin = json.dumps({"cwd": str(home), "transcript_path": str(t), "stop_hook_active": active})
             return remind.run_stop_hook(stdin, lambda: cfg)
@@ -495,6 +496,7 @@ class RemindTests(unittest.TestCase):
         self.assertIn("orca-tg send", out["reason"])
         self.assertEqual(self.run_hook(recs, active=True), "")
         self.assertEqual(self.run_hook(recs, remind_on=False), "")
+        self.assertFalse((DEFAULT_DATA / "hook.log").exists() and "loop built" in (DEFAULT_DATA / "hook.log").read_text())
 
     def test_hook_never_raises(self):
         self.assertEqual(remind.run_stop_hook("{not json", lambda: None), "")

@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -132,6 +133,28 @@ def reminder(owner: str, why: str) -> str:
             f"them, say so in one line and stop.")
 
 
+def _log(cfg, bot: str, result: str) -> None:
+    """One line per hook run in <data_dir>/hook.log, so `orca-tg hook status` can show it ran."""
+    try:
+        path = Path(cfg.data_dir).expanduser() / "hook.log"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a") as fh:
+            fh.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}\t{bot}\t{result}\n")
+    except OSError:
+        pass
+
+
+def last_runs(cfg) -> dict[str, str]:
+    path = Path(cfg.data_dir).expanduser() / "hook.log"
+    runs: dict[str, str] = {}
+    if path.exists():
+        for line in path.read_text().splitlines()[-500:]:
+            parts = line.split("\t")
+            if len(parts) == 3:
+                runs[parts[1]] = f"{parts[0]} {parts[2]}"
+    return runs
+
+
 def run_stop_hook(stdin_text: str, load_config) -> str:
     """Return the hook's stdout ("" = let the turn end)."""
     try:
@@ -147,8 +170,10 @@ def run_stop_hook(stdin_text: str, load_config) -> str:
             return ""
         transcript = Path(data.get("transcript_path") or "")
         if not transcript.is_file():
+            _log(cfg, bot, "no transcript")
             return ""
         why = reason_for(last_turn(read_transcript(transcript)))
+        _log(cfg, bot, f"reminded: {why}" if why else "no reminder")
         if not why:
             return ""
         return json.dumps({"decision": "block", "reason": reminder(cfg.owner_name, why)})

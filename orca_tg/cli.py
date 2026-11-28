@@ -160,6 +160,7 @@ def cmd_hook(cfg: Config, args) -> int:
     """Sync the reminder Stop hook into bot homes: added where `remind = true`, removed elsewhere."""
     homes = remind.bot_homes(args.bots_dir.expanduser())
     command = f"{args.bin} hook stop"
+    runs = remind.last_runs(cfg)
     for name, bot in cfg.bots.items():
         home = homes.get(name)
         if not home:
@@ -168,7 +169,9 @@ def cmd_hook(cfg: Config, args) -> int:
         want = bot.remind and args.action == "install"
         if args.action == "status":
             on = remind.settings_path(home).exists() and remind.HOOK_COMMAND in remind.settings_path(home).read_text()
-            print(f"{name}: remind={'on' if bot.remind else 'off'} hook={'installed' if on else 'absent'} ({home})")
+            last = runs.get(name, "never ran")
+            print(f"{name}: remind={'on' if bot.remind else 'off'} hook={'installed' if on else 'absent'} "
+                  f"last: {last} ({home})")
             continue
         print(f"{name}: {remind.set_hook(home, want, command)} ({remind.settings_path(home)})")
     return 0
