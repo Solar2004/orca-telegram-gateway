@@ -1,0 +1,16 @@
+[Unit]
+Description=Telegram gateways for Orca bots
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/orca-tg daemon
+Restart=on-failure
+RestartSec=10
+# Tokens are read from the files/variables named in config.toml, never from here.
+Environment=PYTHONUNBUFFERED=1
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target
