@@ -1,0 +1,45 @@
+# orca-telegram-gateway configuration
+# Copy to ~/.config/orca-telegram-gateway/config.toml. Tokens never go in this file:
+# point at a chmod-600 file (token_file) or a variable (token_env) in the environment
+# or in ~/.config/orca-telegram-gateway/secrets.env.
+
+# Telegram user ids allowed to talk to the gateways. Everyone else is ignored.
+# The first one is also the chat the gateways post to.
+allowed_user_ids = [123456789]
+
+# How you call the owner in messages delivered to the bots.
+owner_name = "Alexander"
+
+# per-bot : every Orca bot has its own Telegram bot (token per [bots.*] section)
+# unified : one Telegram bot for all Orca bots ([unified] section); messages are labeled
+# both    : run both; `orca-tg send` uses send_via ("bot" or "unified") unless --via is given
+mode = "per-bot"
+send_via = "bot"
+
+# What a per-bot gateway does with a message that is not a reply or a command:
+# "hint" (answer with how to use it), "home" (deliver it to the bot's Home Chat), "ignore".
+non_reply = "hint"
+
+# Optional:
+# orca_bin = "~/.config/orca/linux-orca-cli-shim/orca"   # default: `orca` on PATH, then the Orca shim
+# data_dir = "~/.local/share/orca-telegram-gateway"      # map database and downloaded attachments
+# max_upload_mb = 50                                      # Bot API upload limit; bigger videos are re-encoded
+
+# One section per Orca bot, named exactly as in `orca bot list`.
+[bots."Main delivery"]
+token_file = "~/.config/orca-telegram-gateway/secrets/main_delivery.token"
+label = "📦"           # optional, shown before the name in unified mode
+# slug = "main"        # optional, command name in unified mode (default: main_delivery)
+
+[bots."Sleepe"]
+token_file = "~/.config/orca-telegram-gateway/secrets/sleepe.token"
+label = "🌙"
+
+[bots."WhatsSleep"]
+token_env = "TG_TOKEN_WHATSSLEEP"
+label = "👁"
+
+# Used in unified and both modes.
+[unified]
+token_file = "~/.config/orca-telegram-gateway/secrets/unified.token"
+# bots = ["Main delivery", "Sleepe"]   # default: every bot above

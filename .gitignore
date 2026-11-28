@@ -1,4 +1,9 @@
 .env
+*.env
 *.token
+secrets/
+config.toml
+*.sqlite3*
 node_modules/
 __pycache__/
+*.pyc
