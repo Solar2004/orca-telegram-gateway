@@ -1,0 +1,4 @@
+.env
+*.token
+node_modules/
+__pycache__/
