@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import subprocess
 import tempfile
 from dataclasses import dataclass
@@ -46,11 +47,19 @@ class OrcaAPI(Protocol):
     def items(self, bot: str) -> list[Item]: ...
 
 
+# Sender handle for mail from the gateway. Orca asks a sender outside an Orca terminal (the
+# systemd service) to name itself with --from; inside one, it uses that terminal.
+SENDER = "telegram-gateway"
+
+
 class OrcaCLI:
     def __init__(self, binary: str, *, dry_run: bool = False, timeout: int = 90):
         self.binary = binary
         self.dry_run = dry_run
         self.timeout = timeout
+
+    def _sender(self) -> list[str]:
+        return [] if os.environ.get("ORCA_TERMINAL_HANDLE") else ["--from", SENDER]
 
     def _run(self, args: list[str]) -> str:
         try:
@@ -78,7 +87,7 @@ class OrcaCLI:
             body_path = fh.name
         try:
             base = ["orchestration", "send", "--to", f"bot:{bot}", "--type", "handoff", "--subject", subject,
-                    "--body-file", body_path]
+                    "--body-file", body_path, *self._sender()]
             if self.dry_run:
                 log.info("[dry-run] would run: orca %s%s", " ".join(base), f" --chat {chat}" if chat else "")
                 return "dry-run"

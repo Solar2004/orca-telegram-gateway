@@ -15,7 +15,7 @@ from pathlib import Path
 from orca_tg import commands, remind
 from orca_tg.config import DATA_DIR as DEFAULT_DATA, ConfigError, build_config, slugify
 from orca_tg.inbound import Processor
-from orca_tg.orca import BotInfo, Item, OrcaError
+from orca_tg.orca import BotInfo, Item, OrcaCLI, OrcaError
 from orca_tg.send import parse_reply_ref, resolve_gateway, send, split_text
 from orca_tg.store import Store
 from orca_tg.telegram import MockTelegram
@@ -432,6 +432,20 @@ def _result():
 
 WORKER_DONE = "──── From: STRUCTWORKER_X (structworker) (worker_done) ────\nSubject: Item 20 done: loop built\nbody"
 STATUS_MAIL = "──── From: STRUCTWORKER_X (structworker) (status) ────\nSubject: Worker is retrying the model API"
+
+
+class OrcaCLITests(unittest.TestCase):
+    def test_names_itself_outside_an_orca_terminal(self):
+        # A systemd service has no Orca terminal; Orca then needs --from to send mail.
+        saved = os.environ.pop("ORCA_TERMINAL_HANDLE", None)
+        try:
+            self.assertEqual(OrcaCLI("orca")._sender(), ["--from", "telegram-gateway"])
+            os.environ["ORCA_TERMINAL_HANDLE"] = "term_x"
+            self.assertEqual(OrcaCLI("orca")._sender(), [])
+        finally:
+            os.environ.pop("ORCA_TERMINAL_HANDLE", None)
+            if saved is not None:
+                os.environ["ORCA_TERMINAL_HANDLE"] = saved
 
 
 class RemindTests(unittest.TestCase):
