@@ -30,6 +30,7 @@ non_reply = "hint"
 token_file = "~/.config/orca-telegram-gateway/secrets/main_delivery.token"
 label = "📦"           # optional, shown before the name in unified mode
 # slug = "main"        # optional, command name in unified mode (default: main_delivery)
+# remind = true        # optional: Stop hook reminds the bot to send results (then `orca-tg hook install`)
 
 [bots."Sleepe"]
 token_file = "~/.config/orca-telegram-gateway/secrets/sleepe.token"

@@ -135,6 +135,37 @@ arrive as one delivery. When delivery succeeds the gateway reacts 👍 to your
 message; if Orca is unreachable the message stays queued (it survives restarts) and
 is retried every 30 s, and after 5 failed attempts you get a ⚠️ answer.
 
+## Reminder hook (opt-in per bot)
+
+Bots forget to send things. With `remind = true` on a bot, a Claude Code `Stop` hook
+in that bot's home (`~/.orca/bots/<bot>/.claude/settings.json`) checks each turn when
+it ends and, at most once per turn, tells the bot to send the result if all of this
+holds:
+
+- the turn was started by Orca mail with a result (`worker_done`, or a `handoff`,
+  which includes Telegram replies), or the bot ran `orca bot item done` or set an
+  item to `needs-you`;
+- you did not type the message that started the turn (then you are at the computer);
+- nothing was sent with `orca-tg send` during the turn.
+
+The bot then either sends a summary or says in one line why it doesn't need to; the
+hook never fails a turn.
+
+```toml
+[bots."Main delivery"]
+label = "📦"
+remind = true
+```
+
+```sh
+orca-tg hook install     # add the hook where remind = true, remove it elsewhere
+orca-tg hook status
+orca-tg hook uninstall   # remove it from every bot home
+```
+
+Re-run `orca-tg hook install` after changing `remind`. Other settings and hooks in
+the bot's `.claude/settings.json` are kept.
+
 ## Commands
 
 Registered with `setMyCommands` at startup, so they appear in Telegram's menu

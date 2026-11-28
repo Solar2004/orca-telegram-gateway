@@ -6,12 +6,13 @@ Everything is offline: the Bot API is MockTelegram, Orca is FakeOrca.
 
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 import unittest
 from pathlib import Path
 
-from orca_tg import commands
+from orca_tg import commands, remind
 from orca_tg.config import ConfigError, build_config, slugify
 from orca_tg.inbound import Processor
 from orca_tg.orca import BotInfo, Item, OrcaError
@@ -415,6 +416,105 @@ class SendTests(Base):
         with self.assertRaises(Exception):
             send(self.cfg, self.store, self.api("main_delivery"), gw, "Main delivery", "x", [self.dir / "nope.png"])
         self.assertEqual(self.api("main_delivery").calls(), [])
+
+
+def _rec(kind, content, **more):
+    return {"type": kind, "message": {"content": content}, **more}
+
+
+def _bash(cmd):
+    return _rec("assistant", [{"type": "tool_use", "name": "Bash", "input": {"command": cmd}}])
+
+
+def _result():
+    return _rec("user", [{"type": "tool_result", "content": "ok"}])
+
+
+WORKER_DONE = "──── From: STRUCTWORKER_X (structworker) (worker_done) ────\nSubject: Item 20 done: loop built\nbody"
+STATUS_MAIL = "──── From: STRUCTWORKER_X (structworker) (status) ────\nSubject: Worker is retrying the model API"
+
+
+class RemindTests(unittest.TestCase):
+    def transcript(self, *prompt_texts, commands=()):
+        recs = [_rec("user", "old request"), _bash("orca-tg send old"), _result(), _rec("assistant", [])]
+        recs += [_rec("user", [{"type": "text", "text": t}]) for t in prompt_texts]
+        for c in commands:
+            recs += [_bash(c), _result()]
+        return recs
+
+    def why(self, *prompts, commands=()):
+        return remind.reason_for(remind.last_turn(self.transcript(*prompts, commands=commands)))
+
+    def test_worker_done_without_send_reminds(self):
+        self.assertIn("worker_done", self.why("[Orca: your live work now]", WORKER_DONE, commands=["git log"]))
+
+    def test_sent_this_turn_no_reminder(self):
+        self.assertIsNone(self.why(WORKER_DONE, commands=["orca-tg send 'done'"]))
+
+    def test_send_in_earlier_turn_does_not_count(self):
+        turn = remind.last_turn(self.transcript(WORKER_DONE))
+        self.assertEqual(turn.commands, [])
+        self.assertEqual(len(turn.prompts), 1)
+
+    def test_owner_typing_means_no_reminder(self):
+        self.assertIsNone(self.why("how is it going?", commands=["orca bot item done 4"]))
+
+    def test_status_mail_no_reminder(self):
+        self.assertIsNone(self.why(STATUS_MAIL, commands=["ls"]))
+
+    def test_item_done_or_needs_you_reminds(self):
+        self.assertIsNotNone(self.why(STATUS_MAIL, commands=['orca bot item done 7 --note "ok"']))
+        self.assertIsNotNone(self.why(STATUS_MAIL, commands=["orca bot item set 7 --status needs-you --ask x"]))
+        self.assertIsNone(self.why(STATUS_MAIL, commands=["orca bot item set 7 --status waiting"]))
+
+    def test_stop_hook_feedback_is_not_a_turn_boundary(self):
+        recs = self.transcript(WORKER_DONE, commands=["git push"])
+        recs.append(_rec("user", "Stop hook feedback:\n[pulido] ..."))
+        recs.append(_bash("make test"))
+        turn = remind.last_turn(recs)
+        self.assertEqual(turn.commands, ["make test", "git push"])
+        self.assertIsNotNone(remind.reason_for(turn))
+
+    def run_hook(self, recs, *, remind_on=True, active=False):
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d) / "bots" / "main-delivery"
+            home.mkdir(parents=True)
+            (home / "bot.json").write_text('{"name": "Main delivery"}')
+            t = Path(d) / "t.jsonl"
+            t.write_text("\n".join(json.dumps(r) for r in recs) + "\nnot json\n")
+            raw = raw_config()
+            raw["bots"]["Main delivery"]["remind"] = remind_on
+            cfg = build_config(raw, environ=ENV)
+            stdin = json.dumps({"cwd": str(home), "transcript_path": str(t), "stop_hook_active": active})
+            return remind.run_stop_hook(stdin, lambda: cfg)
+
+    def test_hook_blocks_once_and_only_when_opted_in(self):
+        recs = self.transcript(WORKER_DONE)
+        out = json.loads(self.run_hook(recs))
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("orca-tg send", out["reason"])
+        self.assertEqual(self.run_hook(recs, active=True), "")
+        self.assertEqual(self.run_hook(recs, remind_on=False), "")
+
+    def test_hook_never_raises(self):
+        self.assertEqual(remind.run_stop_hook("{not json", lambda: None), "")
+
+    def test_set_hook_keeps_other_settings(self):
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d)
+            path = remind.settings_path(home)
+            path.parent.mkdir()
+            path.write_text(json.dumps({"model": "x", "hooks": {"Stop": [{"hooks": [{"command": "other"}]}]}}))
+            self.assertEqual(remind.set_hook(home, True, "/b/orca-tg hook stop"), "added")
+            self.assertEqual(remind.set_hook(home, True, "/b/orca-tg hook stop"), "unchanged")
+            self.assertEqual(len(json.loads(path.read_text())["hooks"]["Stop"]), 2)
+            self.assertEqual(remind.set_hook(home, False, "/b/orca-tg hook stop"), "removed")
+            self.assertEqual(json.loads(path.read_text()), {"model": "x", "hooks": {"Stop": [{"hooks": [{"command": "other"}]}]}})
+            home2 = Path(d) / "h2"
+            home2.mkdir()
+            remind.set_hook(home2, True, "orca-tg hook stop")
+            remind.set_hook(home2, False, "orca-tg hook stop")
+            self.assertFalse(remind.settings_path(home2).exists())
 
 
 if __name__ == "__main__":

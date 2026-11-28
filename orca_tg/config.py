@@ -51,6 +51,7 @@ class OrcaBot:
     label: str = ""  # optional emoji shown in unified mode
     token_env: str = ""  # per-bot gateway token: environment/secrets.env variable ...
     token_file: str = ""  # ... or a chmod-600 file holding only the token
+    remind: bool = False  # Stop hook nudges the bot to send results it did not send (`orca-tg hook`)
 
 
 @dataclass
@@ -204,7 +205,8 @@ def build_config(raw: dict, *, path: Path | None = None, require_tokens: bool = 
     for name, section in (raw.get("bots") or {}).items():
         section = section or {}
         bot = OrcaBot(name=name, slug=section.get("slug") or slugify(name), label=section.get("label", ""),
-                      token_env=section.get("token_env", ""), token_file=section.get("token_file", ""))
+                      token_env=section.get("token_env", ""), token_file=section.get("token_file", ""),
+                      remind=bool(section.get("remind", False)))
         if any(b.slug == bot.slug for b in bots.values()):
             raise ConfigError(f"two bots share the slug {bot.slug!r}; set slug = \"...\" on one of them")
         bots[name] = bot

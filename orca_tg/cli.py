@@ -9,7 +9,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import __version__, commands
+from . import __version__, commands, remind
 from .config import Config, ConfigError, load_config
 from .daemon import run_daemon
 from .media import METHODS, MediaError
@@ -156,6 +156,25 @@ def cmd_whoami(cfg: Config, args) -> int:
     return 0
 
 
+def cmd_hook(cfg: Config, args) -> int:
+    """Sync the reminder Stop hook into bot homes: added where `remind = true`, removed elsewhere."""
+    homes = remind.bot_homes(args.bots_dir.expanduser())
+    command = f"{args.bin} hook stop"
+    for name, bot in cfg.bots.items():
+        home = homes.get(name)
+        if not home:
+            print(f"{name}: ✗ no bot home with this name in {args.bots_dir}")
+            continue
+        want = bot.remind and args.action == "install"
+        if args.action == "status":
+            on = remind.settings_path(home).exists() and remind.HOOK_COMMAND in remind.settings_path(home).read_text()
+            print(f"{name}: remind={'on' if bot.remind else 'off'} hook={'installed' if on else 'absent'} ({home})")
+            continue
+        print(f"{name}: {remind.set_hook(home, want, command)} ({remind.settings_path(home)})")
+    return 0
+
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="orca-tg", description="Telegram gateways for Orca bots")
     p.add_argument("--config", type=Path, help="config file (default ~/.config/orca-telegram-gateway/config.toml)")
@@ -192,14 +211,27 @@ def build_parser() -> argparse.ArgumentParser:
     k = sub.add_parser("commands", help="register the command menu in Telegram (setMyCommands)")
     k.add_argument("--print-only", action="store_true")
     k.set_defaults(func=cmd_commands)
+
+    h = sub.add_parser("hook", help="reminder Stop hook for bots with remind = true")
+    h.add_argument("action", choices=["install", "uninstall", "status", "stop"],
+                   help="install/uninstall: sync into bot homes; status; stop: run the hook (reads stdin)")
+    h.add_argument("--bots-dir", type=Path, default=Path("~/.orca/bots"))
+    h.add_argument("--bin", default=str(Path("~/.local/bin/orca-tg").expanduser()),
+                   help="orca-tg path written into the hook command")
+    h.set_defaults(func=cmd_hook)
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.cmd == "hook" and args.action == "stop":
+        out = remind.run_stop_hook(sys.stdin.read(), lambda: load_config(args.config, require_tokens=False))
+        if out:
+            print(out)
+        return 0
     cfg = None
     try:
-        cfg = load_config(args.config)
+        cfg = load_config(args.config, require_tokens=args.cmd != "hook")
         setup_logging(cfg, args.verbose)
         if args.cmd == "daemon":
             return run_daemon(cfg, OrcaCLI(cfg.orca_bin, dry_run=args.dry_run))
